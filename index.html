@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Binventory — 20-Bin Garage Inventory</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root{--bg:#f6f5f1;--card:#fff;--ink:#1c1c1e;--muted:#6b7280;--line:#e5e2d9;--accent:#b7791f;--accent2:#14532d;--chip:#fef3c7;--radius:16px}
+  *{box-sizing:border-box} body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#111827;color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:20}
+  header h1{margin:0;font-size:22px;letter-spacing:-.3px} header p{margin:4px 0 0;color:#d1d5db;font-size:13px}
+  .wrap{max-width:980px;margin:0 auto;padding:14px}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:15px}
+  button{border:0;border-radius:12px;padding:11px 14px;font-weight:700;cursor:pointer;background:#111827;color:#fff}
+  button.secondary{background:#fff;color:#111827;border:1px solid var(--line)} button.gold{background:var(--accent)} button.green{background:var(--accent2)}
+  .searchrow{display:grid;grid-template-columns:1fr;gap:8px}@media(min-width:700px){.searchrow{grid-template-columns:1.2fr 1fr auto}}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}@media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
+  .bin{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;cursor:pointer;min-height:132px;display:flex;flex-direction:column;gap:6px}
+  .bin:hover{border-color:var(--accent)} .bin .id{font-size:12px;font-weight:800;color:var(--accent);letter-spacing:.06em}
+  .bin h3{margin:0;font-size:16px;line-height:1.2} .bin .loc{font-size:12px;color:var(--muted)} .bin .count{margin-top:auto;font-size:12px;background:var(--chip);align-self:flex-start;padding:3px 8px;border-radius:999px}
+  .bin img.thumb{width:100%;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+  .zone{font-size:11px;color:#fff;background:#374151;border-radius:999px;padding:2px 7px;align-self:flex-start}
+  dialog{border:0;border-radius:18px;max-width:680px;width:94vw;max-height:92vh;overflow:auto;padding:0}
+  dialog::backdrop{background:rgba(0,0,0,.5)} .sheet{padding:18px} .sheet h2{margin:2px 0 6px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  label{font-size:12px;font-weight:700;color:#374151;display:block;margin:10px 0 4px}
+  .items{border:1px solid var(--line);border-radius:12px;padding:8px;background:#fafaf9}
+  .item{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #eee}.item:last-child{border-bottom:0}
+  .item input{padding:8px}.item .qty{width:64px;flex:none}.photos{display:flex;gap:8px;flex-wrap:wrap}.photos img{width:104px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(80px);background:#111827;color:#fff;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:99;opacity:0;transition:all .25s;max-width:92vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  details.opt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:12px;background:#fafaf9}
+  details.opt summary{font-weight:800;cursor:pointer;font-size:14px}
+  .answer{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
+  .small{font-size:12px;color:var(--muted);line-height:1.5} .hidden{display:none!important}
+  #printArea{display:none}
+  @media print{ body>*{display:none!important} #printArea{display:block!important} .label{border:1.5px dashed #111827;border-radius:12px;padding:12px;margin:0 0 12px;page-break-inside:avoid;display:flex;gap:14px;align-items:center} .label h3{margin:0} }
+</style>
+</head>
+<body>
+<header>
+  <h1>📦 Binventory</h1>
+  <p>Your bins — plus a QR tag for anything else. Google Sheets underneath. Ask: “Where are the Christmas lights?”</p>
+</header>
+
+<div class="wrap">
+  <div class="stats" id="stats"></div>
+
+  <div class="searchrow">
+    <input id="search" placeholder="🔎 Search items, bins, tags… e.g. drill, lights, tent">
+    <input id="ask" placeholder="🤖 AI Ask: where is my camping stove?">
+    <button class="gold" onclick="aiAsk()">Ask</button>
+  </div>
+  <div id="answer"></div>
+
+  <div class="bar">
+    <select id="zoneFilter" onchange="render()"><option value="">All zones</option></select>
+    <button class="gold" onclick="document.getElementById('addDialog').showModal()">➕ Add a bin or QR-tag an item</button>
+    <button class="secondary" onclick="openPrint()">🖨 Print QR Labels (all)</button>
+    <button class="secondary" onclick="openSettings()">⚙️ Settings / Sheets Sync</button>
+    <button class="secondary" onclick="exportJSON()">⬇️ Backup</button>
+    <button class="secondary" onclick="document.getElementById('importFile').click()">⬆️ Restore</button>
+    <input type="file" id="importFile" class="hidden" accept=".json" onchange="importJSON(event)">
+    <button class="secondary" onclick="loadSample()">Load sample bins</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <p class="small"><b>How it works in the garage:</b> Print the QR sheet, tape one label to each bin lid/front. Anyone scans it with their phone camera → this page opens straight to that bin → they see the photo, location, and contents, and can add/remove items on the spot. No app, no login in Local Mode. Turn on Sheets Sync in Settings when you want the whole family / a customer sharing one live list.</p>
+  <p class="small"><b>Locations:</b> Use a simple code on every label — Zone + Shelf, e.g. <b>A2</b> = Left Wall, shelf 2. Say it the same way in the app, on the label, and out loud.</p>
+</div>
+
+<dialog id="binDialog"><div class="sheet" id="binSheet"></div></dialog>
+<dialog id="addDialog"><div class="sheet">
+  <h2>➕ What are you tracking?</h2>
+  <p class="small">Bins get the next BIN number. Anything else — a ladder, a bike, a tool case, a kayak — gets its own QR tag (ITEM-01, TOOL-01…) that you tape straight onto the thing itself. Same page either way: name, photo, zone, location, notes.</p>
+  <label>Type</label>
+  <select id="addKind"><option>Bin</option><option>Item</option><option>Equipment</option><option>Box</option><option>Shelf</option><option>Other</option></select>
+  <div class="bar"><button class="green" onclick="addEntity()">Create + open it</button><button class="secondary" onclick="document.getElementById('addDialog').close()">Cancel</button></div>
+</div></dialog>
+<dialog id="settingsDialog"><div class="sheet">
+  <h2>⚙️ Settings</h2>
+  <label>Public base URL (this is what the QR codes point to)</label>
+  <input id="cfgBase" placeholder="https://your-site.netlify.app/  — leave blank to use current page address">
+  <label>Google Apps Script Web App URL (Sheets Sync — optional)</label>
+  <input id="cfgScript" placeholder="https://script.google.com/macros/s/…/exec">
+  <label>Gemini API key — optional, stored ONLY in this browser (for AI photo listing)</label>
+  <input id="cfgGemini" type="password" placeholder="Optional — free key from Google AI Studio">
+  <label>Your zones — one per line (rename, add, or delete freely; these show up in every dropdown and filter)</label>
+  <textarea id="cfgZones" rows="6" placeholder="One zone per line"></textarea>
+  <p class="small">Example: “North Wall”, “Workbench Area”, “Driveway Side”, “Attic”, “Shed”. Anything already tagged with a zone you remove keeps its old zone label until you re-tag it — nothing is deleted.</p>
+  <div class="bar">
+    <button class="green" onclick="saveSettings()">Save settings</button>
+    <button onclick="syncPull()">⬇️ Pull from Sheets</button>
+    <button onclick="syncPush()">⬆️ Push to Sheets</button>
+    <button class="secondary" onclick="copyShareLink()">🔗 Copy family share link</button>
+    <button class="secondary" onclick="document.getElementById('settingsDialog').close()">Close</button>
+  </div>
+  <p class="small" id="shareMsg">The share link connects another phone to this same Sheet automatically — send it to family instead of the plain app link. Anyone with it can read and edit your inventory, so only send it to people you trust with it.</p>
+  <p class="small" id="syncMsg"></p>
+  <p class="small">Setup steps are in <b>SETUP-GOOGLE-SHEETS.md</b> in this kit — about 10 minutes, no server, no monthly cost. In Sheets Mode, tap <b>Push to Sheets</b> and your photos upload to a Google Drive folder (same photo never uploads twice) and the Drive link is saved in the Sheet — the app then pulls the Drive links back so every phone sees the same photos. Auto-save only syncs text; it never uploads photos. In Local Mode photos are shrunk and stored in this browser only.</p>
+</div></dialog>
+
+<div id="printArea"></div>
+<div id="toast"></div>
+
+<script>
+const CATEGORIES=["Tools","Camping","Holiday","Sports","Auto","Paint / Home Repair","Electrical","Plumbing","Garden","Kids / Toys","Seasonal Clothing","Emergency","Household","Other"];
+const DEFAULT_ZONES=["Zone A — Left Wall","Zone B — Back Wall","Zone C — Right Wall","Zone D — Overhead / Loft","Zone E — Floor / Rolling"];
+const KINDS=["Bin","Item","Equipment","Box","Shelf","Other"];
+const KIND_PREFIX={Bin:"BIN",Item:"ITEM",Equipment:"TOOL",Box:"BOX",Shelf:"SHELF",Other:"TAG"};
+function zones(){const z=(cfg.zones&&cfg.zones.length?cfg.zones:DEFAULT_ZONES).slice(); if(!z.includes('Unassigned'))z.push('Unassigned'); return z}
+const SYN={lights:["light","led","christmas","xmas","string"],drill:["cordless","driver","bit"],tent:["camping","camp"],stove:["camp","burner","propane"],paint:["roller","brush","primer"],balls:["ball","soccer","basketball"],decorations:["holiday","christmas","ornament","wreath"]};
+let cfg=JSON.parse(localStorage.getItem('binv_cfg')||'{}');
+let bins=JSON.parse(localStorage.getItem('binv_bins')||'null');
+if(!bins){ bins=Array.from({length:20},(_,i)=>({id:'BIN-'+String(i+1).padStart(2,'0'),kind:'Bin',name:'',category:'Other',zone:'Unassigned',location:'',notes:'',items:[],photos:[]})); save(); }
+bins.forEach(b=>{if(!b.kind)b.kind='Bin'; if(!b.items)b.items=[]; if(!b.photos)b.photos=[]; if(b.custom===undefined)b.custom=!(/^BIN-\d+$/.test(b.id)&&+b.id.slice(4)<=20)});
+function toast(msg,ms){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),ms||2600)}
+function save(){try{localStorage.setItem('binv_bins',JSON.stringify(bins));return true}catch(e){toast('⚠️ This device\'s storage is full — changes kept for this session only. Remove a photo, or turn on Sheets Sync in Settings.',5200);return false}}
+function esc(s){return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function baseURL(){return (cfg.base||location.href.split('?')[0].split('#')[0]).replace(/\/?$/,'/')}
+function binURL(b){return baseURL()+'?bin='+b.id}
+function allText(b){return [b.id,b.kind||'',b.name,b.category,b.zone,b.location,b.notes,...b.items.flatMap(x=>[x.name,x.tags||''])].join(' ').toLowerCase()}
+function nextId(kind){const p=KIND_PREFIX[kind]||'TAG'; let mx=0; bins.forEach(b=>{const m=b.id.match(new RegExp('^'+p+'-(\\d+)$')); if(m)mx=Math.max(mx,+m[1])}); return p+'-'+String(mx+1).padStart(2,'0')}
+function addEntity(){const kind=document.getElementById('addKind').value; const b={id:nextId(kind),kind:kind,custom:true,name:'',category:'Other',zone:'Unassigned',location:'',notes:'',items:[],photos:[]}; bins.push(b); save(); render(); document.getElementById('addDialog').close(); openBin(b.id); toast('🏷️ Created '+b.id+' — name it, photo it, print its QR from this sheet.')}
+function deleteEntity(){if(!cur||!cur.custom)return; if(!confirm('Delete '+cur.id+' ('+(cur.name||'unnamed')+')? Its printed QR will point to nothing. This cannot be undone.'))return; bins=bins.filter(b=>b.id!==cur.id); const gone=cur.id; cur=null; save(); render(); document.getElementById('binDialog').close(); toast('Deleted '+gone)}
+function render(){
+  const zf=document.getElementById('zoneFilter'); const prevZ=zf.value;
+  const extraZones=[...new Set(bins.map(b=>b.zone).filter(zn=>zn&&!zones().includes(zn)))];
+  zf.innerHTML='<option value="">All zones</option>'+zones().concat(extraZones).map(zn=>`<option ${zn===prevZ?'selected':''}>${esc(zn)}</option>`).join('');
+  const q=document.getElementById('search').value.toLowerCase().trim(), z=zf.value;
+  const filled=bins.filter(b=>b.items.length||b.name||(b.notes||'').trim()).length, items=bins.reduce((a,b)=>a+b.items.length,0);
+  const nBins=bins.filter(b=>b.kind==='Bin').length, nTagged=bins.length-nBins;
+  document.getElementById('stats').innerHTML=`<div class="stat">📦 <b>${nBins}</b> bins</div><div class="stat">🏷️ <b>${nTagged}</b> QR-tagged items</div><div class="stat">✅ <b>${filled}</b> inventoried</div><div class="stat">📷 <b>${bins.reduce((a,b)=>a+b.photos.length,0)}</b> photos</div>`;
+  document.getElementById('grid').innerHTML=bins.filter(b=>(!z||b.zone===z)&&(!q||allText(b).includes(q))).map(b=>`
+   <div class="bin" onclick="openBin('${b.id}')">
+     ${b.photos[0]?`<img class="thumb" src="${b.photos[0]}">`:''}
+     <span class="id">${b.id}${b.kind&&b.kind!=='Bin'?' • '+esc(b.kind):''} ${b.location?'• '+esc(b.location):''}</span>
+     <h3>${esc(b.name||'— Empty / Unnamed —')}</h3>
+     <span class="zone">${esc(b.zone)}</span><span class="loc">${esc(b.category)}${b.items.length?' • '+b.items.slice(0,3).map(x=>esc(x.name)).join(', '):(b.notes?' • '+esc(b.notes.split('\n')[0].slice(0,60)):'' )}</span>
+     <span class="count">${b.items.length?b.items.length+' item'+(b.items.length===1?'':'s'):((b.notes||'').trim()?'📝 noted':'empty')}</span>
+   </div>`).join('')||'<p class="small">No bins match. Clear the search / zone filter.</p>';
+}
+document.getElementById('search').addEventListener('input',render);
+function scoreBin(b,words){let s=0;const t=allText(b);words.forEach(w=>{if(t.includes(w))s+=3;(SYN[w]||[]).forEach(syn=>{if(t.includes(syn))s+=2})});if(b.items.some(x=>words.some(w=>x.name.toLowerCase().includes(w))))s+=5;return s}
+function aiAsk(){
+  const q=document.getElementById('ask').value.toLowerCase().replace(/where (is|are) my|where is|find|the|please/g,' ').trim();
+  const words=q.split(/\s+/).filter(Boolean);
+  const ranked=bins.map(b=>({b,s:scoreBin(b,words)})).filter(x=>x.s>0).sort((a,c)=>c.s-a.s);
+  const el=document.getElementById('answer');
+  if(!ranked.length){el.innerHTML=`<div class="answer">🤖 I couldn't find “${esc(q)}” yet. Either it hasn't been inventoried, or it's listed under a different name — try a shorter word in Search, and add tags when you log items (e.g. “xmas” on Christmas lights).</div>`;return}
+  const top=ranked[0].b;
+  el.innerHTML=`<div class="answer">🤖 Best match: <b><a href="#" onclick="openBin('${top.id}');return false">${top.id} — ${esc(top.name||'Unnamed')}</a></b> at <b>${esc(top.location||top.zone)}</b> (${esc(top.zone)}). ${ranked.length>1?'Also check: '+ranked.slice(1,3).map(x=>x.b.id).join(', '):''}<br><span class="small">Smart Search expands synonyms (lights → christmas / LED / string) and ranks bins with an exact item match highest. It runs on-device — no data leaves the phone.</span></div>`;
+}
+let cur=null;
+function openBin(id){
+  cur=bins.find(b=>b.id===id); if(!cur)return;
+  document.getElementById('binSheet').innerHTML=`
+   <span class="id" style="font-weight:800;color:var(--accent)">${cur.id}</span>
+   <h2>${esc(cur.name||'Unnamed bin')}</h2>
+   <div id="qrBox" style="display:flex;gap:12px;align-items:center"></div>
+   <p class="small">${esc(binURL(cur))}</p>
+   <div class="row"><div><label>Name / theme</label><input id="fName" value="${esc(cur.name)}" placeholder="e.g. Christmas — Lights & Decor, or Ladder (6ft)"></div>
+   <div><label>Type</label><select id="fKind">${KINDS.map(k=>`<option ${k===cur.kind?'selected':''}>${k}</option>`).join('')}</select></div></div>
+   <p class="small">ID <b>${cur.id}</b> never changes, so a printed QR stays valid even if you rename or re-type it.</p>
+   <label>📷 Photo of the open bin</label>
+   <div class="photos" id="photoList"></div>
+   <div class="bar"><button class="secondary" onclick="document.getElementById('photoFile').click()">📷 Add photo</button>
+   <button class="gold" onclick="recognizePhoto()">🤖 Fill contents from photo</button>
+   <input type="file" id="photoFile" class="hidden" accept="image/*" capture="environment" onchange="addPhoto(event)"></div>
+   <div id="recogOut"></div>
+   <label>What's in this bin — Notes (the main field — this + the photo is a complete record) *</label>
+   <textarea id="fNotes" rows="5" placeholder="One thing per line works great, e.g.&#10;String lights (white) x4&#10;Wreath + ornament box&#10;Fragile — top shelf only">${esc(cur.notes)}</textarea>
+   <div class="row"><div><label>Zone (edit the list in Settings)</label><select id="fZone">${[...new Set([...zones(),cur.zone])].map(c=>`<option ${c===cur.zone?'selected':''}>${c}</option>`).join('')}</select></div>
+   <div><label>Location code (Zone + Shelf)</label><input id="fLoc" value="${esc(cur.location)}" placeholder="e.g. A2"></div></div>
+   <label>Category</label><select id="fCat">${CATEGORIES.map(c=>`<option ${c===cur.category?'selected':''}>${c}</option>`).join('')}</select>
+   <details class="opt"><summary>Item-by-item list — optional, only if you want counts</summary>
+   <div class="items" id="itemList" style="margin-top:8px"></div>
+   <div class="row" style="margin-top:8px"><input id="newItem" placeholder="Add an item… e.g. String lights (white)"><button class="gold" onclick="addItem()">+ Add</button></div>
+   <div class="bar"><button class="secondary" onclick="suggestBinForItem()">🤖 Which bin should a new item go in?</button><span class="small" id="suggestOut"></span></div></details>
+   <p class="small" id="saveState">✓ Auto-saves as you type on this device.</p>
+   <div class="bar"><button class="green" id="saveBtn" onclick="saveBin()">💾 Save & Close</button><button class="secondary" onclick="document.getElementById('binDialog').close()">Close (also saves)</button>${cur.custom?'<button class="secondary" onclick="deleteEntity()">🗑 Delete this tag</button>':''}</div>`;
+  renderItems(); renderPhotos(); wireAutoSave();
+  const qb=document.getElementById('qrBox'); qb.innerHTML='<div id="qrInner"></div><span class="small">Scan with any phone camera.<br>This label lives on this bin.</span>';
+  new QRCode(document.getElementById('qrInner'),{text:binURL(cur),width:96,height:96});
+  document.getElementById('binDialog').showModal();
+  history.replaceState(null,'','?bin='+cur.id);
+}
+function renderItems(){document.getElementById('itemList').innerHTML=cur.items.length?cur.items.map((x,i)=>`<div class="item"><input value="${esc(x.name)}" onchange="cur.items[${i}].name=this.value;collectBin()"><input class="qty" type="number" min="0" value="${x.qty||1}" onchange="cur.items[${i}].qty=+this.value;collectBin()"><input placeholder="tags" value="${esc(x.tags||'')}" onchange="cur.items[${i}].tags=this.value;collectBin()"><button class="secondary" onclick="cur.items.splice(${i},1);renderItems();collectBin()">✕</button></div>`).join(''):'<p class="small">Optional — most bins never need this. Notes above are enough.</p>'}
+function addItem(){const v=document.getElementById('newItem').value.trim();if(!v)return;cur.items.push({name:v,qty:1,tags:''});document.getElementById('newItem').value='';renderItems();collectBin()}
+function suggestBinForItem(){
+  const v=(document.getElementById('newItem').value||'').toLowerCase().trim(); const out=document.getElementById('suggestOut');
+  if(!v){out.textContent='Type the item name in “Add an item” first, then tap this.';return}
+  const words=v.split(/\s+/); const best=bins.filter(b=>b.id!==cur.id).map(b=>({b,s:scoreBin(b,words)})).sort((a,c)=>c.s-a.s)[0];
+  out.textContent=best&&best.s>0?`Try ${best.b.id} — ${best.b.name||best.b.category} (${best.b.location||best.b.zone}). Similar stuff already lives there.`:`No similar bin yet — start a theme here in ${cur.id} and name the bin for it.`;
+}
+function renderPhotos(){document.getElementById('photoList').innerHTML=cur.photos.map((p,i)=>`<span><img src="${p}"><br><button class="secondary" onclick="cur.photos.splice(${i},1);renderPhotos();collectBin()">Remove</button></span>`).join('')||'<span class="small">No photo yet.</span>'}
+function addPhoto(e){const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const s=Math.min(1,800/Math.max(img.width,img.height));c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);cur.photos.push(c.toDataURL('image/jpeg',.6));collectBin();renderPhotos();toast('📷 Photo added — tap 🤖 Fill contents from photo, or just type a note.');URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)}
+function collectBin(){if(!cur||!document.getElementById('fName'))return;cur.name=document.getElementById('fName').value.trim();const fk=document.getElementById('fKind');if(fk)cur.kind=fk.value;cur.category=document.getElementById('fCat').value;cur.zone=document.getElementById('fZone').value;cur.location=document.getElementById('fLoc').value.trim();cur.notes=document.getElementById('fNotes').value;cur.updated=new Date().toISOString();const ok=save();render();const ss=document.getElementById('saveState');if(ss)ss.textContent=ok?'✓ Auto-saved '+new Date().toLocaleTimeString():'⚠️ Not saved — device storage is full (see message).';if(cfg.script)syncPush(true)}
+let _autoT=null; function wireAutoSave(){['fName','fNotes','fLoc'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',()=>{clearTimeout(_autoT);_autoT=setTimeout(collectBin,700)})});['fCat','fZone','fKind'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('change',collectBin)})}
+function saveBin(){collectBin();if(!cur.name&&!(cur.notes||'').trim()&&!cur.items.length)toast('Saved — but this bin is still blank. A name or one line of notes is what makes it findable.');else toast('💾 Saved ✓ '+cur.id+(cur.name?' — '+cur.name:''));document.getElementById('binDialog').close()}
+function appendToNotes(lines){const ta=document.getElementById('fNotes');const existing=(ta.value||'').toLowerCase();const add=lines.filter(n=>n&&!existing.includes(n.toLowerCase()));if(add.length){ta.value=(ta.value?ta.value.replace(/\s+$/,'')+'\n':'')+add.join('\n')}lines.forEach(n=>{if(!cur.items.some(x=>x.name.toLowerCase()===n.toLowerCase()))cur.items.push({name:n,qty:1,tags:'ai-photo'})});renderItems();collectBin();return add.length}
+function loadScriptOnce(src){if(window._loadedScripts&&window._loadedScripts[src])return window._loadedScripts[src];window._loadedScripts=window._loadedScripts||{};window._loadedScripts[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)});return window._loadedScripts[src]}
+async function recognizePhoto(){
+  const out=document.getElementById('recogOut');
+  if(!cur.photos.length){toast('Add a photo of the open bin first.');return}
+  if(cfg.gemini){ out.innerHTML='<div class="answer">🤖 Reading the photo with Gemini…</div>';
+    try{const b64=cur.photos[cur.photos.length-1].split(',')[1];
+      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(cfg.gemini),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:'List the distinct storable items you can see in this storage bin photo, one per line, name only, no numbering.'},{inline_data:{mime_type:'image/jpeg',data:b64}}]}]})});
+      const j=await r.json(); const txt=j.candidates?.[0]?.content?.parts?.[0]?.text||'';
+      const lines=txt.split('\n').map(x=>x.replace(/^[-*•\d.)\s]+/,'').trim()).filter(Boolean);
+      if(lines.length){const n=appendToNotes(lines);out.innerHTML=`<div class="answer">🤖 Gemini spotted ${lines.length} item(s) — added ${n} new line(s) to your Notes below. Edit anything wrong, it auto-saves.</div>`}
+      else out.innerHTML='<div class="answer">🤖 Gemini didn\'t return items for this photo — try a closer, brighter shot, or type 2–3 lines in Notes.</div>';
+    }catch(err){out.innerHTML='<div class="answer">🤖 Gemini call failed — check the key/connection. Falling back is easy: type the big items in Notes.</div>'}
+    return}
+  out.innerHTML='<div class="answer">🤖 Reading the photo on this device… first use downloads a small recognition model (can take 10–20 seconds). Nothing is uploaded.</div>';
+  try{
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js');
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+    const model=await cocoSsd.load();
+    const img=new Image(); await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=cur.photos[cur.photos.length-1]});
+    const preds=await model.detect(img);
+    const found=[...new Set(preds.filter(p=>p.score>=0.45).map(p=>p.class))];
+    if(!found.length){out.innerHTML='<div class="answer">🤖 On-device recognition didn\'t spot recognizable objects in this shot — it knows common objects (bikes, balls, tools, bottles…), not everything in a bin. The photo is saved; type 2–3 lines in Notes, or add a free Gemini key in Settings for a full item list from any photo.</div>';return}
+    window._detected=found;
+    out.innerHTML=`<div class="answer">🤖 Spotted in the photo: <b>${found.map(esc).join(', ')}</b><br><button class="gold" style="margin-top:8px" onclick="const n=appendToNotes(window._detected||[]);toast(n?('Added '+n+' line(s) to Notes ✓'):'Already in Notes')">Add these to my Notes</button> <span class="small">On-device model — good for common objects. For a full bin-contents list from any photo, add a free Gemini key in Settings.</span></div>`;
+  }catch(err){out.innerHTML='<div class="answer">🤖 Recognition model couldn\'t load (connection?). The photo is saved — type the big items in Notes, that\'s a complete record.</div>'}
+}
+function openSettings(){document.getElementById('cfgBase').value=cfg.base||'';document.getElementById('cfgScript').value=cfg.script||'';document.getElementById('cfgGemini').value=cfg.gemini||'';document.getElementById('cfgZones').value=(cfg.zones&&cfg.zones.length?cfg.zones:DEFAULT_ZONES).join('\n');document.getElementById('settingsDialog').showModal()}
+function saveSettings(){const zl=document.getElementById('cfgZones').value.split('\n').map(x=>x.trim()).filter(Boolean);cfg={base:document.getElementById('cfgBase').value.trim(),script:document.getElementById('cfgScript').value.trim(),gemini:document.getElementById('cfgGemini').value.trim(),zones:[...new Set(zl)]};localStorage.setItem('binv_cfg',JSON.stringify(cfg));document.getElementById('syncMsg').textContent='Saved on this device — zones updated everywhere.';render();toast('⚙️ Settings saved — your zones are live.')}
+async function syncPush(quiet){if(!cfg.script){if(!quiet)alert('Paste your Apps Script URL first.');return}
+  // Auto-save (quiet) sends metadata only — data: photos stay on the device
+  // until an explicit Push, so typing never re-uploads photo bytes.
+  // Explicit Push sends the full bins; the script uploads any data: photos
+  // to Drive (deduped by content hash) and stores the Drive links in the
+  // Sheet. The push POST is no-cors so its response is unreadable — the
+  // Pull right after is what swaps local data: photos for those Drive links.
+  const outBins=quiet?bins.map(b=>({...b,photos:(b.photos||[]).filter(p=>String(p).indexOf('http')===0)})):bins;
+  try{await fetch(cfg.script,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'saveAll',bins:outBins,zones:cfg.zones||[]})});
+    if(quiet){document.getElementById('syncMsg').textContent='Pushed to Sheets at '+new Date().toLocaleTimeString();return}
+    const ok=await syncPull(true);
+    document.getElementById('syncMsg').textContent=ok?('Pushed to Sheets at '+new Date().toLocaleTimeString()+' — photos uploaded to Drive, links pulled back ✓'):'Pushed to Sheets — but the follow-up Pull failed, so photos are in Drive/Sheet; tap Pull from Sheets to swap in the Drive links.';
+  }catch(e){document.getElementById('syncMsg').textContent='Push failed — check the Script URL / deployment access.'}}
+async function syncPull(quiet){if(!cfg.script){if(!quiet)alert('Paste your Apps Script URL first.');return false}try{const r=await fetch(cfg.script);const j=await r.json();if(Array.isArray(j.bins)&&j.bins.length){bins=j.bins;bins.forEach(b=>{if(!b.kind)b.kind='Bin';if(!b.items)b.items=[];if(!b.photos)b.photos=[];if(b.custom===undefined)b.custom=!(/^BIN-\d+$/.test(b.id)&&+b.id.slice(4)<=20)});if(Array.isArray(j.zones)&&j.zones.length){cfg.zones=j.zones;localStorage.setItem('binv_cfg',JSON.stringify(cfg))}save();render();if(!quiet)document.getElementById('syncMsg').textContent='Pulled '+bins.length+' tracked things from Sheets.';return true}return false}catch(e){if(!quiet)document.getElementById('syncMsg').textContent='Pull failed — check the Script URL / deployment access.';return false}}
+function exportJSON(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({bins,cfg:{base:cfg.base||'',zones:cfg.zones||[]}},null,2)],{type:'application/json'}));a.download='binventory-backup.json';a.click()}
+function importJSON(e){const f=e.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(Array.isArray(j.bins)){bins=j.bins;save();render();alert('Restored '+bins.length+' bins.')}})}
+function loadSample(){if(!confirm('Load sample data? This replaces the current bins on this device (Backup first if you have real data).'))return;
+ const s=[["Christmas — Lights & Decor","Holiday","Zone D — Overhead / Loft","D1",[["String lights (white)",4,"xmas led"],["Wreath",1,"xmas"],["Ornament box",2,"xmas fragile"]]],["Camping — Tents & Sleep","Camping","Zone B — Back Wall","B1",[["4-person tent",1,""],["Sleeping bags",4,""],["Camp stove",1,"propane burner"]]],["Power Tools","Tools","Zone A — Left Wall","A2",[["Cordless drill",1,"driver bits"],["Circular saw",1,""],["Extension cord 50ft",2,""]]],["Car Care","Auto","Zone C — Right Wall","C1",[["Jumper cables",1,""],["Tire inflator",1,""],["Oil funnel + rags",1,""]]]];
+ s.forEach((x,i)=>{bins[i]={id:bins[i].id,name:x[0],category:x[1],zone:x[2],location:x[3],notes:'',items:x[4].map(y=>({name:y[0],qty:y[1],tags:y[2]})),photos:[]}});save();render()}
+function openPrint(){
+  const pa=document.getElementById('printArea');pa.innerHTML='<h1>Binventory — QR Labels</h1><p>Cut on the dashed lines. Bins: tape to front + lid. Tagged items: tape the label straight onto the item itself. Base URL: '+esc(baseURL())+'</p>'+bins.map(b=>`<div class="label"><div id="pq-${b.id}"></div><div><h3>${b.id} — ${esc(b.name||'________________')}</h3><p>${esc(b.kind||'Bin')} • ${esc(b.zone)} ${b.location?'• '+esc(b.location):''}<br>${esc(b.category)} • Scan to see details & photo</p></div></div>`).join('');
+  bins.forEach(b=>new QRCode(document.getElementById('pq-'+b.id),{text:binURL(b),width:110,height:110}));
+  setTimeout(()=>window.print(),350);
+}
+function copyShareLink(){const script=(document.getElementById('cfgScript').value||cfg.script||'').trim();const sm=document.getElementById('shareMsg');if(!script){sm.textContent='Paste your Apps Script URL above and Save settings first — the share link is built from it.';return}const link=baseURL()+'?script='+encodeURIComponent(script);(navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>{sm.textContent='Share link copied — text it to family. Their phone connects to this Sheet and pulls your bins, zones and photos automatically.'}).catch(()=>{sm.textContent='Copy didn\'t work on this browser — here is the link: '+link})}
+function localIsEmpty(){return bins.every(b=>!b.name&&!(b.notes||'').trim()&&!b.items.length&&!b.photos.length)}
+render();
+document.getElementById('binDialog').addEventListener('close',()=>{try{collectBin()}catch(e){}});
+// Family share link: ?script=<Apps Script URL> connects this device to the shared Sheet, then pulls.
+const params=new URLSearchParams(location.search);
+const sharedScript=params.get('script');
+if(sharedScript&&/^https:\/\/script\.google\.com\/macros\/s\//.test(sharedScript)){
+  cfg.script=sharedScript; localStorage.setItem('binv_cfg',JSON.stringify(cfg));
+  if(localIsEmpty()){toast('🔗 Connected to the shared Sheet — pulling your bins…');setTimeout(()=>syncPull(true),300)}
+  else toast('🔗 Connected to the shared Sheet. Tap Pull from Sheets in Settings to get the latest.');
+} else if(cfg.script&&localIsEmpty()){
+  // A fresh phone that already has the Script URL (pasted in Settings) pulls automatically.
+  setTimeout(()=>syncPull(true),300);
+}
+const start=new URLSearchParams(location.search).get('bin'); if(start&&bins.some(b=>b.id===start))openBin(start);
+</script>
+</body>
+</html>
